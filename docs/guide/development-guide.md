@@ -66,4 +66,4 @@ TOXICITY_BACKEND=local_llm DETOXIFY_BACKEND=local_llm LOCAL_LLM_MODEL_DIR=/path/
 - 若遇到模型載入問題，優先確認：
   - config.py 的 MODEL_PATH 是否存在
   - 或者改用 Hugging Face model id（讓 from_pretrained 自行下載到 cache/）
-- 若 openai 回覆非 JSON（或 schema 不符），需把案例記錄到 docs/evaluation-safety.md 的「失敗案例」區，避免之後回歸時重複踩坑
+- 若 openai 回覆非 JSON（或 schema 不符），需把案例記錄到 [rules/evaluation-safety-rules.md](../rules/evaluation-safety-rules.md) 的「失敗案例」區，避免之後回歸時重複踩坑

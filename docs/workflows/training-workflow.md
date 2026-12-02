@@ -60,7 +60,7 @@ runtime 可透過：
 
 ## 3) 版本與回歸建議
 
-- 模型版本命名：以 `<task>_<arch>_<date_or_semver>`，並在 README / docs/evaluation-safety.md 記錄「何時換了什麼、為何換」
+- 模型版本命名：以 `<task>_<arch>_<date_or_semver>`，並在 README / [rules/evaluation-safety-rules.md](../rules/evaluation-safety-rules.md) 記錄「何時換了什麼、為何換」
 - 每次換 checkpoint 或 prompt：
   - 至少跑一次 golden set（或最小 smoke）
   - 保存失敗案例（尤其是 parse error、語意漂移、毒性未下降）

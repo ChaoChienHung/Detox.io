@@ -39,7 +39,7 @@ Detox.io 的目標是把「有害留言偵測」與「可接受語氣改寫」�
 - openai：以 JSON schema 回覆 revised comment（品質佳、但外部依賴）
 - local_llm：本地模型直接改寫（全本地、但品質/資源依賴較高）
 
-各後端細節與限制見 runtime-backends.md。
+各後端細節與限制見 [runtime-backends-spec.md](runtime-backends-spec.md)。
 
 ### 4) Training Toolkits（子系統）
 
@@ -66,4 +66,26 @@ Detox.io 的目標是把「有害留言偵測」與「可接受語氣改寫」�
 - 每步耗時（detect/detoxify/total）
 - 狀態類型（ok / no_openai_key / model_not_found / invalid_llm_output / retry_exceeded）
 
-如果要落盤（例如 SQLite/JSONL），需先對齊 data.md 的匿名化策略與保存期限。
+如果要落盤（例如 SQLite/JSONL），需先對齊 [data-spec.md](data-spec.md) 的匿名化策略與保存期限。
+
+## 模組邊界（Module boundaries）
+
+由原 `AGENTS.md`「系統分層與模組邊界（What lives where）」移入。
+
+### 核心模組
+
+- 推理與編排（Pipeline）：`main.py`
+  - 目標：把「輸入文字 → language detect → toxicity detect → detoxify rewrite」串成可回歸、可觀測、可替換後端的流程
+- 設定與 Schema：`config.py`
+  - 目標：集中管理 cache/路徑、backend 選擇、模型/LLM 參數、以及跨後端共用的結構化輸出 schema
+- 資料與 tokenization：`dataset.py`
+  - 目標：訓練/評估可重用的資料讀取邏輯與快取策略
+- 訓練/評估（Legacy）：`train.py` / `eval.py`
+  - 目標：保留可用性；推薦的訓練主流程在 submodule CLI（見 [training-workflow.md](../workflows/training-workflow.md)）
+
+### 外部子系統（Submodules）
+
+- Sesame（`third_party/sesame`）：多標籤分類器訓練/評估工具（BERT-family）
+- Karen（`third_party/karen`）：本地 LLM 訓練與 run directory 約定
+
+子系統可以各自演進，但不得反向要求 runtime 依賴其內部實作細節；runtime 只接受「可由 Hugging Face from_pretrained 載入」的產物契約。

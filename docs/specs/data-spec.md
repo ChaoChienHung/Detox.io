@@ -30,5 +30,5 @@
 
 - 新增資料欄位或標籤：需同步更新
   - dataset.py（讀取/前處理）
-  - docs/evaluation-safety.md（指標與回歸口徑）
-  - docs/api.md（若對外暴露 labels/scores）
+  - [rules/evaluation-safety-rules.md](../rules/evaluation-safety-rules.md)（指標與回歸口徑）
+  - [api-spec.md](api-spec.md)（若對外暴露 labels/scores）

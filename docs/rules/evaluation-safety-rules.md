@@ -24,7 +24,7 @@
 
 - 規模：先做數十筆即可（覆蓋不同 label、不同語氣、不同長度）
 - 保存方式：
-  - 原文不建議直接進 repo（見 data.md 的隱私規範）
+  - 原文不建議直接進 repo（見 [specs/data-spec.md](../specs/data-spec.md) 的隱私規範）
   - repo 內可保存 hash + 期望行為（例如：哪些 label 必須下降、哪些字不能出現）
 
 ## 4) 拒絕處理策略（草案）
@@ -35,7 +35,7 @@
 - 含極端暴力/威脅的具體行動指示
 - 含違法行為教學或明確仇恨煽動
 
-拒絕回傳需有一致的 error.type，並能被前端呈現（見 docs/api.md）。
+拒絕回傳需有一致的 error.type，並能被前端呈現（見 [specs/api-spec.md](../specs/api-spec.md)）。
 
 ## 5) 失敗案例記錄（回歸資產）
 

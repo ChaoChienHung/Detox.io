@@ -46,7 +46,7 @@
 - 適用：全本地、成本可控
 - 依賴：LOCAL_LLM_RUN_DIR 或 LOCAL_LLM_MODEL_DIR
 - 契約：
-  - 輸出可用「純文字」或「JSON」，但需在 docs/api.md 與 pipeline 中固定一種，避免前端/後端各自假設不同格式
+  - 輸出可用「純文字」或「JSON」，但需在 [api-spec.md](api-spec.md) 與 pipeline 中固定一種，避免前端/後端各自假設不同格式
 
 ## 3) 回歸建議（Regression）
 

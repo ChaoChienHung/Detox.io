@@ -90,3 +90,18 @@ This repo still contains `train.py` / `eval.py` for convenience, but the preferr
 - use this repo’s `main.py` for inference + OpenAI detoxification
 
 This keeps the application stable while letting the training surface iterate faster.
+
+## Key Improvements
+Moved from the root README.
+
+1. Model Swappability
+   - Uses `AutoTokenizer` / `AutoModelForSequenceClassification` to avoid hard-binding to a specific Transformer architecture.
+2. Training Decoupling
+   - Delegates training/eval to Sesame CLI while keeping inference logic in this repo.
+3. Retry & Fallback Logic
+   - Retries OpenAI calls with exponential backoff and falls back gracefully when OpenAI is unavailable.
+4. Logging
+   - Logs key events, including toxic detection and revised comments, to `app.log`.
+5. User-Friendly
+   - API key prompt hidden with `getpass`.
+   - Clear feedback for socially acceptable vs detoxified comments.
