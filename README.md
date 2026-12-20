@@ -127,3 +127,7 @@ git submodule update --init --recursive                           # 初始化訓
   - [HANDOFF.md](HANDOFF.md)：最近停點。
   - [TODO.md](TODO.md)：未完成與長期待辦。
   - [REVIEW.md](REVIEW.md)：已完成、待人工驗收的工作。
+
+## License
+
+Project code is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). Git submodules and other third-party code, models, and datasets retain their own licenses.
