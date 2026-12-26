@@ -10,3 +10,6 @@ cache
 *.pyc
 results
 app.log
+
+# Private or machine-only notes
+/docs/local/
