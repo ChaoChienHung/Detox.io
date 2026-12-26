@@ -21,6 +21,7 @@ python3 -m bert.train --help                            # Sesame 訓練 CLI（�
 - 編輯某區域前先讀對應契約（從 `docs/README.md` 導覽）；介面/契約、模型/產物變更依 [docs/rules/collaboration-rules.md](docs/rules/collaboration-rules.md) 的守門清單同步文件與 `.env.example`。
 - 文件保持整體一致：編輯任何文件都先讀周邊段落，避免矛盾、重複或局部補丁；規則見 [docs/rules/documentation-rules.md](docs/rules/documentation-rules.md)，變更後依 [docs/workflows/documentation-sync-workflow.md](docs/workflows/documentation-sync-workflow.md) 同步。
 - 完成前檢查 diff 與語法檢查；回報驗證了什麼、沒驗證什麼。
+- **合作方式**：把自己當成平等的合作者；不同意或看到風險就直說，並講出理由。不確定的事要標明是推測，看不出目的時先問。解釋原因時從事實一步步講到結論，不跳步。
 - 進行中狀態改變或無剩餘工作時更新 `HANDOFF.md`（目標 <= 2,000 tokens，上限 6 KiB UTF-8）；不要把 `TODO.md` 的待辦複製進去。
 
 ### 先問（Ask first）
