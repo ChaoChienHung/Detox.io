@@ -62,7 +62,7 @@ tokenizer = AutoTokenizer.from_pretrained(TOKENIZER, cache_dir=TOXIC_TOKENIZER_C
 # Model Setup
 # -----------------
 model = AutoModelForSequenceClassification.from_pretrained(
-    MODEL, num_labels=6, problem_type="multi_label_classification", cache_dir=TOXIC_MODEL_CACHE
+    MODEL, num_labels=len(TOXICITY_LABELS), problem_type="multi_label_classification", cache_dir=TOXIC_MODEL_CACHE
 ).to(device)
 
 training_args = TrainingArguments(

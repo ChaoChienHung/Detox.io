@@ -4,9 +4,10 @@ import time
 import torch
 import logging
 import getpass
-from typing import Literal
+import sys
 
 from config import *
+from utils.inference import classify_logits, model_directory
 from openai import OpenAI
 from transformers import AutoModelForCausalLM, AutoModelForSequenceClassification, AutoTokenizer
 
@@ -117,6 +118,19 @@ class Agent:
                     return LLMReply(success=False, has_meaning=False, error_message=str(e), revised_comment=comment)
 
 
+def _predictions(reply: ToxicityReply):
+    values = [getattr(reply, label) for label in TOXICITY_LABELS]
+    return torch.tensor([values], dtype=torch.int64).cpu().numpy()
+
+
+class DetectionError(RuntimeError):
+    """The detector could not produce a trustworthy decision."""
+
+
+class RewriteError(RuntimeError):
+    """No verified rewrite was obtained within the configured budget."""
+
+
 class OpenAIToxicityDetector:
     def __init__(self, model: str = OPENAI_DETECT_MODEL, max_retries: int = 3):
         self.client: OpenAI | None = None
@@ -136,14 +150,9 @@ class OpenAIToxicityDetector:
         except Exception as e:
             self.logger.error(f"Failed to create OpenAI client: {e}")
 
-    @staticmethod
-    def _to_preds(reply: ToxicityReply):
-        vals = [reply.toxic, reply.severe_toxic, reply.obscene, reply.threat, reply.insult, reply.identity_hate]
-        return torch.tensor(vals, dtype=torch.int64).unsqueeze(0).cpu().numpy()
-
     def predict(self, comment: str):
         if not self.client:
-            return torch.zeros((1, 6), dtype=torch.int64).cpu().numpy()
+            raise DetectionError("OpenAI client unavailable")
 
         schema = ToxicityReply.model_json_schema()
         schema["additionalProperties"] = False
@@ -166,12 +175,12 @@ class OpenAIToxicityDetector:
                     response_format={"type": "json_schema", "json_schema": response_format_schema},
                 )
                 parsed = ToxicityReply.model_validate_json(response.choices[0].message.content)
-                return self._to_preds(parsed)
-            except Exception as e:
-                self.logger.warning(f"Attempt {attempt + 1} failed: {e}")
-                time.sleep(2 ** attempt)
-                if attempt == self.max_retries - 1:
-                    return torch.zeros((1, 6), dtype=torch.int64).cpu().numpy()
+                return _predictions(parsed)
+            except Exception as exc:
+                self.logger.warning("Detection attempt %d failed (%s)", attempt + 1, type(exc).__name__)
+                if attempt + 1 < self.max_retries:
+                    time.sleep(2 ** attempt)
+        raise DetectionError("OpenAI detection attempts exhausted")
 
 
 class LocalLLMBackend:
@@ -182,10 +191,7 @@ class LocalLLMBackend:
         self.logger = logging.getLogger(__name__)
 
         if not self.model_dir and self.run_dir:
-            if os.path.isdir(self.run_dir) and os.path.exists(os.path.join(self.run_dir, "model")):
-                self.model_dir = os.path.join(self.run_dir, "model")
-            else:
-                self.model_dir = self.run_dir
+            self.model_dir = model_directory(self.run_dir)
 
         tokenizer_dir = self.run_dir or self.model_dir
         self.tokenizer = AutoTokenizer.from_pretrained(tokenizer_dir, cache_dir=LLM_TOKENIZER_CACHE)
@@ -226,15 +232,12 @@ class LocalLLMBackend:
             "Each value must be 0 or 1.\n\n"
             f"Text:\n{comment}\n\nJSON:\n"
         )
-        raw = self._generate(prompt)
         try:
-            data = self._extract_json(raw)
+            data = self._extract_json(self._generate(prompt))
             parsed = ToxicityReply.model_validate(data)
-            vals = [parsed.toxic, parsed.severe_toxic, parsed.obscene, parsed.threat, parsed.insult, parsed.identity_hate]
-            return torch.tensor(vals, dtype=torch.int64).unsqueeze(0).cpu().numpy()
-        except Exception as e:
-            self.logger.error(f"Local LLM toxicity parsing failed: {e}")
-            return torch.zeros((1, 6), dtype=torch.int64).cpu().numpy()
+            return _predictions(parsed)
+        except Exception as exc:
+            raise DetectionError("Local model did not return valid labels") from exc
 
     def detoxify(self, comment: str) -> LLMReply:
         prompt = (
@@ -244,6 +247,75 @@ class LocalLLMBackend:
         )
         revised = self._generate(prompt)
         return LLMReply(success=True, has_meaning=True, error_message="", revised_comment=revised or comment)
+
+
+def build_detector(backend: str, local_llm: LocalLLMBackend | None):
+    """Choose a prediction callable once, before the rewrite loop."""
+    if backend == "openai":
+        return OpenAIToxicityDetector().predict
+    if backend == "local_llm":
+        if local_llm is None:
+            raise ValueError("Local LLM backend was not initialized")
+        return local_llm.predict_toxicity
+    if backend != "classifier":
+        raise ValueError(f"Unsupported TOXICITY_BACKEND: {TOXICITY_BACKEND}")
+
+    if os.path.exists(MODEL_PATH):
+        tokenizer = AutoTokenizer.from_pretrained(MODEL_PATH)
+        model = AutoModelForSequenceClassification.from_pretrained(model_directory(MODEL_PATH))
+    else:
+        tokenizer = AutoTokenizer.from_pretrained(TOKENIZER, cache_dir=TOXIC_TOKENIZER_CACHE)
+        model = AutoModelForSequenceClassification.from_pretrained(
+            MODEL,
+            num_labels=len(TOXICITY_LABELS),
+            problem_type="multi_label_classification",
+            cache_dir=TOXIC_MODEL_CACHE,
+        )
+    model.to(DEVICE)
+    model.eval()
+
+    @torch.no_grad()
+    def predict(comment: str):
+        inputs = tokenizer(comment, truncation=True, padding="max_length", return_tensors="pt")
+        outputs = model(
+            input_ids=inputs["input_ids"].to(DEVICE),
+            attention_mask=inputs["attention_mask"].to(DEVICE),
+        )
+        if not torch.isfinite(outputs.logits).all():
+            raise DetectionError("Classifier returned non-finite scores")
+        return classify_logits(outputs.logits, THRESHOLD)[1]
+
+    return predict
+
+
+def _is_clean(text, detect) -> bool:
+    try:
+        labels = detect(text)
+    except DetectionError:
+        raise
+    except Exception as exc:
+        raise DetectionError("Detector unavailable") from exc
+    if getattr(labels, "shape", None) != (1, len(TOXICITY_LABELS)):
+        raise DetectionError("Invalid detector output")
+    return not labels.any()
+
+
+def detoxify_comment(comment, detect, rewrite, *, max_rewrites=MAX_REWRITES) -> LLMReply:
+    """Return only text that passed detection. Every rewrite consumes one attempt."""
+    if _is_clean(comment, detect):
+        return LLMReply(success=True, has_meaning=True, error_message="", revised_comment=comment)
+
+    for _ in range(max_rewrites):
+        try:
+            reply = rewrite(comment)
+        except Exception as exc:
+            raise RewriteError("Rewrite failed") from exc
+        if not reply.success:
+            continue
+        comment = reply.revised_comment
+        if _is_clean(comment, detect):
+            return reply
+    raise RewriteError("Rewrite limit reached without a verified result")
 
 
 # -----------------
@@ -279,38 +351,7 @@ if __name__ == "__main__":
             max_new_tokens=LOCAL_LLM_MAX_NEW_TOKENS,
         )
 
-    tokenizer = None
-    model = None
-    openai_detector = None
-
-    if toxicity_backend == "classifier":
-        if os.path.exists(MODEL_PATH):
-            if os.path.isdir(MODEL_PATH) and os.path.exists(os.path.join(MODEL_PATH, "model")):
-                tokenizer_dir = MODEL_PATH
-                model_dir = os.path.join(MODEL_PATH, "model")
-            else:
-                tokenizer_dir = MODEL_PATH
-                model_dir = MODEL_PATH
-
-            tokenizer = AutoTokenizer.from_pretrained(tokenizer_dir)
-            model = AutoModelForSequenceClassification.from_pretrained(model_dir)
-        else:
-            tokenizer = AutoTokenizer.from_pretrained(TOKENIZER, cache_dir=TOXIC_TOKENIZER_CACHE)
-            model = AutoModelForSequenceClassification.from_pretrained(
-                MODEL,
-                num_labels=6,
-                problem_type="multi_label_classification",
-                cache_dir=TOXIC_MODEL_CACHE,
-            )
-
-        model.to(DEVICE)
-        model.eval()
-    elif toxicity_backend == "openai":
-        openai_detector = OpenAIToxicityDetector()
-    elif toxicity_backend == "local_llm":
-        pass
-    else:
-        raise ValueError(f"Unsupported TOXICITY_BACKEND: {TOXICITY_BACKEND}")
+    detect = build_detector(toxicity_backend, local_llm)
 
     detoxifier = None
     if detoxify_backend == "openai":
@@ -342,68 +383,16 @@ if __name__ == "__main__":
     language_score = {id2lang[k.item()]: v.item() for k, v in zip(idxs, vals)}
     comment = f'[{list(language_score.keys())[0]}] ' + comment
     
-    # -----------------
-    # Inference Loop
-    # -----------------
-    counter: int = 0  # Track number of failed attempts
-    shouldDetect: bool = True
-    llm_reply: LLMReply = LLMReply(success=True, has_meaning=True, error_message="", revised_comment=comment)
+    try:
+        result = detoxify_comment(comment, detect, detoxifier.detoxify)
+    except DetectionError as exc:
+        print(f"Detection failed: {exc}", file=sys.stderr)
+        sys.exit(1)
+    except RewriteError as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(1)
 
-    while shouldDetect:
-        # -----------------
-        # Detect toxicity
-        # -----------------
-        if toxicity_backend == "classifier":
-            with torch.no_grad():
-                encodings = tokenizer(comment, truncation=True, padding="max_length", return_tensors="pt")
-                input_ids = encodings["input_ids"].to(DEVICE)
-                attention_mask = encodings["attention_mask"].to(DEVICE)
-
-                outputs = model(input_ids=input_ids, attention_mask=attention_mask)
-                probs = torch.sigmoid(outputs.logits).cpu().numpy()
-                preds = (probs > THRESHOLD).astype(int)
-        elif toxicity_backend == "openai":
-            preds = openai_detector.predict(comment)
-        else:
-            preds = local_llm.predict_toxicity(comment)
-
-        # If no toxic labels detected, stop the loop
-        if not preds.any():
-            logger.info("The comment is socially acceptable.")
-            break
-
-        logger.info(f"The comment: \"{comment}\" is detected to be toxic.")
-
-        # -----------------
-        # Detoxify
-        # -----------------
-        llm_reply = detoxifier.detoxify(comment)
-
-        if llm_reply.success:
-            logger.info(f"Original Comment: \"{comment}\"")
-            logger.info(f"Revised Comment: \"{llm_reply.revised_comment}\"")
-            comment = llm_reply.revised_comment
-
-        else:
-            logger.error(llm_reply.error_message)
-            counter += 1
-
-        # Stop after 3 failed attempts
-        if counter == 3:
-            break
-
-    # -----------------
-    # Final output
-    # -----------------
-    if llm_reply.success:
-        if llm_reply.has_meaning:
-            logger.info(f"Comment: {comment}")
-            print(f"Comment: {comment}")
-
-        else:
-            logger.info("This comment doesn't contain any meaningful content.")
-            print("This comment doesn't contain any meaningful content.")
-            
+    if result.has_meaning:
+        print(f"Comment: {result.revised_comment}")
     else:
-        logger.error(f"Model's error: {llm_reply.error_message}")
-        print(f"Model's error: {llm_reply.error_message}")
+        print("This comment doesn't contain any meaningful content.")

@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 from config import *
+from utils.inference import classify_logits, model_directory
 from dataset import CommentDataset
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
 from sklearn.metrics import accuracy_score, precision_recall_fscore_support, roc_curve, auc
@@ -21,12 +22,8 @@ print("-" * 38)
 print("🔹 Loading tokenizer and model...")
 print("-" * 38)
 
-if os.path.isdir(MODEL_PATH) and os.path.exists(os.path.join(MODEL_PATH, "model")):
-    tokenizer_dir = MODEL_PATH
-    model_dir = os.path.join(MODEL_PATH, "model")
-else:
-    tokenizer_dir = MODEL_PATH
-    model_dir = MODEL_PATH
+tokenizer_dir = MODEL_PATH
+model_dir = model_directory(MODEL_PATH)
 
 tokenizer = AutoTokenizer.from_pretrained(tokenizer_dir)
 model = AutoModelForSequenceClassification.from_pretrained(model_dir)
@@ -76,8 +73,7 @@ with torch.no_grad():
             labels = None
 
         outputs = model(input_ids=input_ids, attention_mask=attention_mask)
-        probs = torch.sigmoid(outputs.logits).cpu().numpy()
-        preds = (probs > THRESHOLD).astype(int)
+        probs, preds = classify_logits(outputs.logits, THRESHOLD)
 
         all_preds.append(preds)
         all_probs.append(probs)
@@ -86,7 +82,7 @@ with torch.no_grad():
 # -----------------
 # METRICS PER LABEL
 # -----------------
-LABELS = ["toxic", "severe_toxic", "obscene", "threat", "insult", "identity_hate"]
+LABELS = list(TOXICITY_LABELS)
 metrics_path = os.path.join(RESULTS_DIR, "inference_metrics_per_label.csv")
 
 if all_labels and all_labels[0] is not None:

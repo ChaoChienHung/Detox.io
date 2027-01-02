@@ -15,8 +15,9 @@ Detox.io 的目標是把「有害留言偵測」與「可接受語氣改寫」�
 - 入口：main.py
 - 職責：
   - 讀取設定（config.py 的預設 + 環境變數覆蓋）
-  - 串接 language detect、toxicity detect、detoxify rewrite
-  - 以「最多重試 N 次」確保 detoxify 後的 toxic label 下降（或至少不再觸發）
+  - `build_detector` 在進入迴圈前選好偵測函式。分類器、OpenAI、本機 LLM 都接收一則留言，回傳一列六個標籤。偵測與改寫都使用本機 LLM 時，共用同一個實例。
+  - 六個標籤的順序取自 `config.py` 的 `ToxicityReply`。互動和批次分類共用 `utils/inference.py`，機率嚴格大於門檻才算命中。
+  - `detoxify_comment` 接收偵測和改寫函式。每次呼叫改寫都消耗一次額度，成功後必須重新偵測。詳見[停止條件](runtime-backends-spec.md#停止條件)。
   - 提供一致的 log 與錯誤回傳（未來 API/前端要靠這些狀態做 UI）
 
 ### 2) Contract（契約層）
@@ -55,7 +56,7 @@ Detox.io 的目標是把「有害留言偵測」與「可接受語氣改寫」�
 3. toxicity detect → ToxicityReply（6 labels，必要時含分數）
 4. 若有 toxic label：
    - detoxify rewrite → revised_comment
-   - 重新跑一次 toxicity detect 驗證（最多重試 N 次）
+   - 重新偵測產出的文字。達到改寫上限後仍要驗證最後一次結果。
 5. 回傳結果（revised_comment、labels、meta、耗時、backend、模型資訊）
 
 ## 可觀測性（Observability）

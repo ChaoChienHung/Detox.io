@@ -44,9 +44,6 @@
 
 ### Tests
 - [ ] 引入測試框架（pytest）
-- [ ] 單元測試：`MODEL_PATH` 目錄解析（flat vs `run_dir/model`）
-- [ ] 單元測試：local LLM JSON 抽取（含壞格式、前後夾雜文字）
-- [ ] 單元測試：OpenAI schema parse（mock response）
 - [ ] 端到端 smoke：用 `TOXICITY_BACKEND=classifier` 跑一筆固定輸入，確保流程不崩
 
 ### DevX / Ops

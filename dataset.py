@@ -3,7 +3,7 @@ import torch
 import pandas as pd
 from torch.utils.data import Dataset
 from transformers import AutoTokenizer
-from config import MODEL, TOKENIZER_CACHE
+from config import MODEL, TOKENIZER_CACHE, TOXICITY_LABELS
 
 class CommentDataset(Dataset):
     """
@@ -42,7 +42,7 @@ class CommentDataset(Dataset):
             )
 
             self.labels = torch.tensor(
-                self.data[["toxic", "severe_toxic", "obscene", "threat", "insult", "identity_hate"]].values,
+                self.data[list(TOXICITY_LABELS)].values,
                 dtype=torch.float
             )
 

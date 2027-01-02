@@ -55,6 +55,7 @@ LOCAL_LLM_MAX_NEW_TOKENS = int(os.environ.get("LOCAL_LLM_MAX_NEW_TOKENS", "128")
 # -----------------
 EPOCHS = 10
 THRESHOLD = 0.5
+MAX_REWRITES = 3
 BATCH_SIZE_EVAL = 32
 LEARNING_RATE = 2e-6
 BATCH_SIZE_TRAIN = 16
@@ -85,9 +86,13 @@ class LLMReply(BaseModel):
 
 
 class ToxicityReply(BaseModel):
-    toxic: int = Field(description="0 or 1")
-    severe_toxic: int = Field(description="0 or 1")
-    obscene: int = Field(description="0 or 1")
-    threat: int = Field(description="0 or 1")
-    insult: int = Field(description="0 or 1")
-    identity_hate: int = Field(description="0 or 1")
+    toxic: int = Field(strict=True, ge=0, le=1, description="0 or 1")
+    severe_toxic: int = Field(strict=True, ge=0, le=1, description="0 or 1")
+    obscene: int = Field(strict=True, ge=0, le=1, description="0 or 1")
+    threat: int = Field(strict=True, ge=0, le=1, description="0 or 1")
+    insult: int = Field(strict=True, ge=0, le=1, description="0 or 1")
+    identity_hate: int = Field(strict=True, ge=0, le=1, description="0 or 1")
+
+
+# CSV columns, classifier logits and structured responses share this order.
+TOXICITY_LABELS = tuple(ToxicityReply.model_fields)

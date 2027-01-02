@@ -4,10 +4,11 @@
 
 ## 指令（Commands）
 
-目前沒有自動測試套件（pytest 見 `TODO.md`）。先跑最小相關檢查；交接或跨模組變更前跑完整檢查：
+離線回歸測試使用 Python 內建的 unittest 和專案既有依賴。先跑最小相關檢查；交接或跨模組變更前跑完整檢查：
 
 ```bash
-python3 -m py_compile *.py utils/*.py                  # 全模組語法檢查（唯一的自動檢查）
+python3 -m unittest discover -s tests -v              # 模擬 API 和模型，不下載權重
+python3 -m py_compile *.py utils/*.py tests/*.py       # 全模組語法檢查
 TOXICITY_BACKEND=classifier python3 main.py             # 最小 smoke：互動式 detect + detoxify（需模型；openai 改寫需 key，先詢問）
 git submodule update --init --recursive                 # 初始化 Sesame / Karen 訓練工具
 python3 -m bert.train --help                            # Sesame 訓練 CLI（完整範例見 docs/workflows/training-workflow.md）

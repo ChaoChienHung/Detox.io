@@ -22,6 +22,12 @@ python3 -m pip install -e third_party/karen
 
 環境變數與除錯見 [docs/guide/development-guide.md](docs/guide/development-guide.md)。
 
+CLI 只輸出通過偵測的文字。預設最多改寫 3 次，最後一次仍會複查。若偵測失敗或改寫後仍未通過，請讀取標準錯誤輸出與結束碼 1。例如 `Detection failed` 表示無法完成判定。詳見[停止條件](docs/specs/runtime-backends-spec.md#停止條件)。
+
+## 離線測試
+
+在已安裝專案依賴的環境執行 `python3 -m unittest discover -s tests -v`。測試使用暫存目錄、合成資料與模擬的模型及 API 回應，不需要金鑰或模型權重。這些檢查涵蓋程式行為，真實模型的改寫品質另見[評估規則](docs/rules/evaluation-safety-rules.md)。
+
 ## 術語（Terminology）
 
 共用詞彙（精確 schema 在 `docs/specs/`）：
@@ -43,7 +49,8 @@ CommentDetoxifier/
 ├── train.py                # Legacy: train a multi-label classifier (AutoModel*), prefer Sesame CLI
 ├── eval.py                 # Legacy: evaluate a trained model (AutoModel*), prefer Sesame CLI
 ├── model.py                # Legacy module kept for reference
-├── utils/                  # Helper scripts (add_tokens.py: add language tokens to the tokenizer)
+├── utils/                  # Tokenizer helpers and shared classifier inference
+├── tests/                  # Offline runtime and dataset regression tests
 ├── data/                   # Static CSV datasets (some raw files are git-ignored)
 ├── third_party/sesame/     # Git submodule: Sesame (BERT-family training framework)
 ├── third_party/karen/      # Git submodule: Karen (LLM training framework)
